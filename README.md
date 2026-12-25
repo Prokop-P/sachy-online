@@ -15,7 +15,17 @@ Webová aplikace pro hraní šachů online s kamarádem v reálném čase — ko
 - **3 barevné motivy šachovnice** a syntetizované zvukové efekty (Web Audio API)
 - **Lokální režim** (2 hráči u jednoho zařízení s možností vrátit tah)
 
-## Spuštění
+## Online nasazení na Render (zdarma, stálá adresa)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Prokop-P/sachy-online)
+
+1. Klikni na tlačítko **Deploy to Render** výše (přihlas se přes GitHub).
+2. Soubor [`render.yaml`](./render.yaml) vše automaticky nastaví (free tarif, `npm start`, health check `/api/health`).
+3. Za minutu dostaneš veřejnou HTTPS adresu typu `https://sachy-online.onrender.com`, kterou můžeš rovnou poslat kamarádovi!
+
+> Poznámka: Na bezplatném tarifu Render se server po 15 minutách nečinnosti uspí a první otevření pak trvá zhruba 30 sekund. Během hraní zůstává vzhůru.
+
+## Spuštění lokálně (volitelné)
 
 Vyžaduje Node.js 18+.
 
@@ -24,26 +34,6 @@ npm start
 ```
 
 Pak otevři v prohlížeči: **http://localhost:3000**
-
-## Jak hrát s kamarádem online
-
-### 1. Stejná Wi-Fi (doma)
-Po spuštění server vypíše i adresu v místní síti (např. `http://192.168.1.42:3000`). Kamarád ji stačí otevřít ve svém prohlížeči.
-
-### 2. Přes internet (rychle přes tunel)
-Nech běžet `npm start` a v druhém terminálu spusť např.:
-
-```bash
-cloudflared tunnel --url http://localhost:3000
-```
-nebo s [ngrok](https://ngrok.com/):
-```bash
-ngrok http 3000
-```
-Získáš veřejnou HTTPS adresu, kterou pošleš kamarádovi.
-
-### 3. Nasazení na server / zdarma hosting
-Aplikace používá `process.env.PORT` a nevyžaduje žádný build ani databázi, takže ji snadno nasadíš na Render, Railway, Fly.io nebo vlastní VPS pomocí příkazu `npm start`.
 
 ## Testy
 
