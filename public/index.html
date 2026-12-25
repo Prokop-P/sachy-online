@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Šachy Online — Hraj s kamarádem</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-theme="wood">
+  <header class="topbar">
+    <div class="topbar-brand" id="btnHome" title="Zpět do lobby">
+      <span class="brand-icon" aria-hidden="true">♟</span>
+      <span class="brand-name">Šachy Online</span>
+    </div>
+    <div class="topbar-actions">
+      <div class="theme-picker" role="group" aria-label="Motiv šachovnice">
+        <button class="theme-swatch swatch-wood active" data-theme-btn="wood" title="Dřevěná šachovnice" aria-label="Dřevěná"></button>
+        <button class="theme-swatch swatch-green" data-theme-btn="green" title="Turnajová zelená" aria-label="Zelená"></button>
+        <button class="theme-swatch swatch-slate" data-theme-btn="slate" title="Tmavá břidlice" aria-label="Tmavá"></button>
+      </div>
+      <button id="btnMute" class="icon-btn" title="Zapnout / vypnout zvuk" aria-label="Zvuk">🔊</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- LOBBY VIEW -->
+    <section id="lobbyView" class="lobby">
+      <div class="lobby-hero">
+        <h1>Zahraj si šachy online s kamarádem</h1>
+        <p class="subtitle">
+          Vytvoř místnost, pošli odkaz nebo kód kamarádovi a hrajte hned v prohlížeči — bez registrace.
+        </p>
+      </div>
+
+      <div class="lobby-grid">
+        <article class="card">
+          <h2>Nová online partie</h2>
+          <form id="createForm" class="form-stack">
+            <label class="field">
+              <span>Tvé jméno</span>
+              <input id="createName" type="text" maxlength="24" placeholder="Např. Jakub" autocomplete="nickname" />
+            </label>
+
+            <div class="field">
+              <span>Tvá barva</span>
+              <div class="segmented" id="colorChoice">
+                <button type="button" data-color="w" class="seg-btn">♔ Bílý</button>
+                <button type="button" data-color="random" class="seg-btn active">⇄ Náhodná</button>
+                <button type="button" data-color="b" class="seg-btn">♚ Černý</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <span>Časová kontrola</span>
+              <div class="time-grid" id="timeChoice">
+                <button type="button" data-time="unlimited" class="time-btn active">Bez času</button>
+                <button type="button" data-time="3+2" class="time-btn">3+2</button>
+                <button type="button" data-time="5+0" class="time-btn">5+0</button>
+                <button type="button" data-time="5+3" class="time-btn">5+3</button>
+                <button type="button" data-time="10+0" class="time-btn">10+0</button>
+                <button type="button" data-time="15+10" class="time-btn">15+10</button>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-lg" id="btnCreate">
+              Vytvořit hru a získat odkaz
+            </button>
+          </form>
+        </article>
+
+        <article class="card">
+          <h2>Připojit se k místnosti</h2>
+          <form id="joinForm" class="form-stack">
+            <label class="field">
+              <span>Tvé jméno</span>
+              <input id="joinName" type="text" maxlength="24" placeholder="Např. Petr" autocomplete="nickname" />
+            </label>
+
+            <label class="field">
+              <span>Kód místnosti</span>
+              <input id="joinCode" type="text" maxlength="10" placeholder="Např. AB12CD" class="code-input" autocomplete="off" />
+            </label>
+
+            <button type="submit" class="btn btn-secondary btn-lg">
+              Připojit se ke hře
+            </button>
+          </form>
+
+          <div class="divider"><span>nebo</span></div>
+
+          <button type="button" id="btnLocalGame" class="btn btn-ghost btn-block">
+            ♟ Lokální hra (2 hráči u jednoho zařízení)
+          </button>
+        </article>
+      </div>
+    </section>
+
+    <!-- GAME VIEW -->
+    <section id="gameView" class="game-layout hidden">
+      <div class="board-column">
+        <!-- Top Player Bar (opponent) -->
+        <div class="player-bar" id="topPlayerBar">
+          <div class="player-identity">
+            <span class="status-dot" id="topDot"></span>
+            <span class="player-color-badge" id="topColorBadge">♚</span>
+            <div class="player-meta">
+              <div class="player-name" id="topName">Čekání na soupeře…</div>
+              <div class="captured-row" id="topCaptured"></div>
+            </div>
+          </div>
+          <div class="clock" id="topClock">—:—</div>
+        </div>
+
+        <!-- Chessboard -->
+        <div class="board-wrapper">
+          <div id="board" class="board" role="grid" aria-label="Šachovnice"></div>
+
+          <!-- Waiting overlay -->
+          <div id="waitingBanner" class="waiting-banner hidden">
+            <div class="waiting-card">
+              <h3>Čekám na kamaráda…</h3>
+              <p>Pošli mu odkaz níže nebo kód místnosti:</p>
+              <div class="share-code" id="shareCodeText">------</div>
+              <div class="share-actions">
+                <button type="button" id="btnCopyInvite" class="btn btn-primary">📋 Kopírovat odkaz</button>
+                <button type="button" id="btnCopyCode" class="btn btn-secondary">Kopírovat kód</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Player Bar (you) -->
+        <div class="player-bar" id="bottomPlayerBar">
+          <div class="player-identity">
+            <span class="status-dot" id="bottomDot"></span>
+            <span class="player-color-badge" id="bottomColorBadge">♔</span>
+            <div class="player-meta">
+              <div class="player-name" id="bottomName">Ty</div>
+              <div class="captured-row" id="bottomCaptured"></div>
+            </div>
+          </div>
+          <div class="clock" id="bottomClock">—:—</div>
+        </div>
+      </div>
+
+      <!-- SIDE PANEL -->
+      <aside class="side-panel">
+        <div class="panel-card status-card">
+          <div class="room-header">
+            <div>
+              <span class="room-label" id="modeBadge">ONLINE</span>
+              <strong class="room-code-small" id="roomCodeBadge"></strong>
+            </div>
+            <div class="room-header-btns">
+              <button type="button" id="btnShareSmall" class="chip-btn" title="Kopírovat odkaz na hru">🔗 Sdílet</button>
+              <button type="button" id="btnFlip" class="chip-btn" title="Otočit šachovnici">⇅ Otočit</button>
+            </div>
+          </div>
+          <div class="turn-banner" id="turnBanner">Na tahu je bílý</div>
+          <div class="spectator-info hidden" id="spectatorInfo"></div>
+        </div>
+
+        <!-- Contextual Offer Banner (Draw / Rematch) -->
+        <div id="offerBanner" class="offer-banner hidden">
+          <p id="offerText"></p>
+          <div class="offer-actions">
+            <button type="button" id="btnOfferAccept" class="btn btn-primary btn-sm">Přijmout</button>
+            <button type="button" id="btnOfferDecline" class="btn btn-secondary btn-sm">Odmítnout</button>
+          </div>
+        </div>
+
+        <!-- Moves -->
+        <div class="panel-card moves-card">
+          <div class="card-title-row">
+            <h3>Tahy</h3>
+            <button type="button" id="btnCopyPgn" class="chip-btn" title="Kopírovat PGN zápis">PGN</button>
+          </div>
+          <div id="movesList" class="moves-list">
+            <div class="moves-empty">Zatím nebyly provedeny žádné tahy.</div>
+          </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="panel-card controls-card" id="onlineControls">
+          <button type="button" id="btnDraw" class="btn btn-secondary btn-sm">½ Nabídnout remízu</button>
+          <button type="button" id="btnResign" class="btn btn-danger btn-sm">⚑ Vzdát se</button>
+          <button type="button" id="btnRematch" class="btn btn-primary btn-sm hidden">↻ Odveta</button>
+        </div>
+
+        <div class="panel-card controls-card hidden" id="localControls">
+          <button type="button" id="btnLocalUndo" class="btn btn-secondary btn-sm">↩ Vrátit tah</button>
+          <button type="button" id="btnLocalReset" class="btn btn-primary btn-sm">↻ Nová partie</button>
+        </div>
+
+        <!-- Chat (online only) -->
+        <div class="panel-card chat-card" id="chatCard">
+          <h3>Chat</h3>
+          <div id="chatMessages" class="chat-messages"></div>
+          <form id="chatForm" class="chat-form">
+            <input id="chatInput" type="text" maxlength="300" placeholder="Napiš zprávu…" autocomplete="off" />
+            <button type="submit" class="btn btn-primary btn-sm">Poslat</button>
+          </form>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <!-- Promotion Modal -->
+  <div id="promoModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Povýšení pěšce">
+    <div class="modal-card">
+      <h3>Povýšení pěšce</h3>
+      <p>Vyber figuru:</p>
+      <div class="promo-grid" id="promoGrid"></div>
+    </div>
+  </div>
+
+  <!-- Game Over Modal -->
+  <div id="gameOverModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Konec partie">
+    <div class="modal-card modal-center">
+      <div class="result-icon" id="resultIcon">🏆</div>
+      <h2 id="resultTitle">Konec partie</h2>
+      <p id="resultSubtitle"></p>
+      <div class="modal-actions">
+        <button type="button" id="btnModalRematch" class="btn btn-primary">↻ Odveta</button>
+        <button type="button" id="btnModalClose" class="btn btn-secondary">Prohlédnout pozici</button>
+        <button type="button" id="btnModalLobby" class="btn btn-ghost">Do lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="/lib/chess.js"></script>
+  <script src="/pieces.js"></script>
+  <script src="/sound.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
