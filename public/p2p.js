@@ -54,7 +54,7 @@
     return id ? new root.Peer(id, opts) : new root.Peer(opts);
   }
 
-  function createHostSession({ name, colorPref, timeControlId, onMessage, onStatus }) {
+  function createHostSession({ name, colorPref, timeControlId, customRules = true, onMessage, onStatus }) {
     const roomCode = randomCode(6);
     const timeControl = TIME_CONTROLS[timeControlId] || TIME_CONTROLS.unlimited;
     let hostColor = colorPref;
@@ -63,10 +63,12 @@
     }
     const hostToken = randomToken();
     const hostName = sanitizeName(name, hostColor === 'w' ? 'Bílý hráč' : 'Černý hráč');
+    const useCustom = Boolean(customRules);
 
     const room = {
       code: roomCode,
-      chess: new Chess(),
+      customRules: useCustom,
+      chess: new Chess(undefined, { customRules: useCustom }),
       timeControl,
       players: { w: null, b: null },
       status: 'waiting',
@@ -132,6 +134,7 @@
       const st = {
         type: 'state',
         roomCode: room.code,
+        customRules: room.customRules,
         status: room.status,
         result: room.result,
         gameNumber: room.gameNumber,
@@ -384,6 +387,7 @@
 
         if (status.over) {
           const texts = {
+            'queen-captured': `Král vzal královnu! Vyhrává ${status.winner === 'w' ? 'bílý' : 'černý'}.`,
             checkmate: `Šachmat! Vyhrává ${status.winner === 'w' ? 'bílý' : 'černý'}.`,
             stalemate: 'Pat! Partie končí remízou.',
             insufficient: 'Remíza pro nedostatek materiálu.',

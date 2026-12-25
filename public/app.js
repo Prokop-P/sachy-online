@@ -30,7 +30,9 @@
   const roomCodeBadge = $('roomCodeBadge');
   const modeBadge = $('modeBadge');
   const turnBanner = $('turnBanner');
+  const activeRulesPill = $('activeRulesPill');
   const spectatorInfo = $('spectatorInfo');
+  const customRulesToggle = $('customRulesToggle');
   const movesList = $('movesList');
   const chatCard = $('chatCard');
   const chatMessages = $('chatMessages');
@@ -68,7 +70,8 @@
     token: null,
     playerName: '',
     flipped: false,
-    chess: new Chess(),
+    customRules: true,
+    chess: new Chess(undefined, { customRules: true }),
     roomState: null,
     selectedSq: null,
     legalFromSelected: [],
@@ -185,6 +188,7 @@
 
   function reasonLabel(reason) {
     switch (reason) {
+      case 'queen-captured': return 'Královna byla sebrána králem!';
       case 'checkmate': return 'Šachmat';
       case 'stalemate': return 'Pat — remíza';
       case 'timeout': return 'Vypršel čas';
@@ -273,13 +277,13 @@
     return 'p2p';
   }
 
-  async function createOnlineRoom(name, colorPref, timeControlId) {
+  async function createOnlineRoom(name, colorPref, timeControlId, customRules) {
     const transport = await detectTransport();
     if (transport === 'ws') {
       const res = await fetch('./api/rooms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, color: colorPref, timeControl: timeControlId }),
+        body: JSON.stringify({ name, color: colorPref, timeControl: timeControlId, customRules }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Nepodařilo se vytvořit místnost.');
@@ -292,10 +296,12 @@
     // P2P static host mode (no backend, no sign-up!)
     closeSocket();
     state.manualClose = false;
+    state.customRules = Boolean(customRules);
     const session = P2P.createHostSession({
       name,
       colorPref,
       timeControlId,
+      customRules: state.customRules,
       onMessage: handleServerMessage,
       onStatus: () => {},
     });
@@ -419,7 +425,8 @@
     if (msg.type === 'state') {
       const prevStatus = state.roomState ? state.roomState.status : null;
       state.roomState = msg;
-      state.chess.loadFen(msg.fen);
+      state.customRules = msg.customRules !== undefined ? Boolean(msg.customRules) : false;
+      state.chess.loadFen(msg.fen, { customRules: state.customRules });
       state.selectedSq = null;
       state.legalFromSelected = [];
 
@@ -519,7 +526,8 @@
     state.selectedSq = null;
     state.legalFromSelected = [];
     state.lastModalKey = null;
-    state.chess.reset();
+    state.customRules = customRulesToggle ? customRulesToggle.checked : true;
+    state.chess.reset(undefined, { customRules: state.customRules });
     state.clockAnchor = null;
     stopClockLoop();
 
@@ -781,6 +789,13 @@
       legalTargets.set(m.toSq, Boolean(m.captured || m.flags === 'ep'));
     }
 
+    const forcedMoves = (state.customRules && !state.chess.status().over &&
+      (state.mode === 'local' || (state.roomState && state.roomState.status === 'playing')))
+      ? state.chess.forcedQueenCaptures()
+      : [];
+    const forcedOrigins = new Set(forcedMoves.map((m) => m.fromSq));
+    const forcedTargets = new Set(forcedMoves.map((m) => m.toSq));
+
     const lastFrom = lastMove ? lastMove.from : null;
     const lastTo = lastMove ? lastMove.to : null;
 
@@ -803,6 +818,8 @@
         if (alg === lastFrom || alg === lastTo) sqEl.classList.add('last-move');
         if (state.selectedSq === sq) sqEl.classList.add('selected');
         if (sq === checkSq) sqEl.classList.add('in-check');
+        if (forcedOrigins.has(sq)) sqEl.classList.add('forced-origin');
+        if (forcedTargets.has(sq)) sqEl.classList.add('forced-target');
         if (legalTargets.has(sq)) {
           sqEl.classList.add(legalTargets.get(sq) ? 'legal-capture' : 'legal-dot');
         }
@@ -902,6 +919,7 @@
 
   function renderStatus() {
     turnBanner.className = 'turn-banner';
+    activeRulesPill.classList.toggle('hidden', !state.customRules);
 
     if (state.mode === 'local') {
       const st = state.chess.status();
@@ -914,7 +932,11 @@
         }
       } else {
         const turnText = state.chess.turn() === 'w' ? 'bílý' : 'černý';
-        if (state.chess.inCheck()) {
+        const forced = state.chess.forcedQueenCaptures();
+        if (forced.length > 0) {
+          turnBanner.classList.add('forced-move');
+          turnBanner.textContent = `⚠ Povinný tah (${turnText}): Dáma musí vzít pěšáka!`;
+        } else if (state.chess.inCheck()) {
           turnBanner.classList.add('in-check');
           turnBanner.textContent = `Šach! Na tahu je ${turnText}`;
         } else {
@@ -942,7 +964,13 @@
     } else {
       const isMine = state.role === 'player' && rs.turn === state.myColor;
       const who = rs.turn === 'w' ? 'bílý' : 'černý';
-      if (rs.inCheck) {
+      const forced = state.chess.forcedQueenCaptures();
+      if (forced.length > 0) {
+        turnBanner.classList.add('forced-move');
+        turnBanner.textContent = isMine
+          ? '⚠ Povinný tah: Dáma musí vzít pěšáka!'
+          : `⚠ Povinný tah (${who}): Dáma musí vzít pěšáka`;
+      } else if (rs.inCheck) {
         turnBanner.classList.add('in-check');
         turnBanner.textContent = isMine ? 'Šach! Jsi na tahu' : `Šach! Na tahu je ${who}`;
       } else {
@@ -1140,7 +1168,8 @@
     const btnCreate = $('btnCreate');
     btnCreate.disabled = true;
     try {
-      await createOnlineRoom(name, state.selectedColorPref, state.selectedTimePref);
+      const customRules = customRulesToggle ? customRulesToggle.checked : true;
+      await createOnlineRoom(name, state.selectedColorPref, state.selectedTimePref, customRules);
       toast('Místnost vytvořena! Pošli odkaz kamarádovi.', 'success');
     } catch (err) {
       toast(err.message || 'Chyba při vytváření hry.', 'error');

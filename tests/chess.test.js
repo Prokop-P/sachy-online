@@ -180,3 +180,50 @@ test('capturing an unmoved rook clears its castling right', () => {
   const castlingField = chess.fen().split(' ')[2];
   assert.equal(castlingField, 'q');
 });
+
+test('custom rule: queen must capture a pawn if legally able', () => {
+  const chess = new Chess('4k3/8/8/3p4/8/8/8/3QK3 w - - 0 1', { customRules: true });
+  const legal = chess.legalMoves();
+  assert.equal(legal.length, 1);
+  assert.equal(legal[0].from, 'd1');
+  assert.equal(legal[0].to, 'd5');
+  assert.equal(chess.forcedQueenCaptures().length, 1);
+
+  // Moving the king or another queen square is rejected
+  assert.equal(chess.move({ from: 'e1', to: 'e2' }), null);
+  assert.equal(chess.move({ from: 'd1', to: 'd4' }), null);
+  // Forced capture succeeds
+  const m = chess.move({ from: 'd1', to: 'd5' });
+  assert.ok(m);
+  assert.equal(m.san, 'Qxd5');
+});
+
+test('custom rule: queen can only be captured by the king', () => {
+  // White queen on d4 is attacked by black pawn e5, black rook d8, black knight b3, and black king e3
+  const chess = new Chess('3rk3/8/8/4p3/3Q4/1n2k3/8/4K3 b - - 0 1', { customRules: true });
+  const legal = chess.legalMoves();
+  const capturesOfQueen = legal.filter((m) => m.to === 'd4');
+  assert.equal(capturesOfQueen.length, 1);
+  assert.equal(capturesOfQueen[0].piece, 'bK');
+
+  assert.equal(chess.move({ from: 'e5', to: 'd4' }), null);
+  assert.equal(chess.move({ from: 'd8', to: 'd4' }), null);
+  assert.equal(chess.move({ from: 'b3', to: 'd4' }), null);
+});
+
+test('custom rule: capturing the queen with the king wins immediately (even if defended)', () => {
+  // White queen on d2 is defended by white rook on d1, black king is on e2
+  const chess = new Chess('4k3/8/8/8/8/8/3Qk3/3R3K b - - 0 1', { customRules: true });
+  const winMove = chess.move({ from: 'e2', to: 'd2' });
+  assert.ok(winMove);
+  assert.deepEqual(chess.status(), { over: true, reason: 'queen-captured', winner: 'b' });
+});
+
+test('custom rule: pinned queen is not forced into an illegal move exposing king', () => {
+  // White king on d1, white queen on d2, black rook on d8 (pinning queen), black pawn on e3
+  const chess = new Chess('3rk3/8/8/8/8/4p3/3Q4/3K4 w - - 0 1', { customRules: true });
+  // Queen cannot take e3 because it exposes d1 king to d8 rook
+  assert.equal(chess.forcedQueenCaptures().length, 0);
+  const legal = chess.legalMoves();
+  assert.ok(legal.some((m) => m.from === 'd2' && m.to === 'd3'));
+});

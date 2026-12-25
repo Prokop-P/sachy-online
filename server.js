@@ -115,6 +115,7 @@ function sendJson(res, status, data) {
 function createRoom(rooms, options = {}) {
   const code = generateRoomCode(rooms);
   const timeControl = resolveTimeControl(options.timeControl);
+  const customRules = options.customRules !== undefined ? Boolean(options.customRules) : true;
   let creatorColor = options.color;
   if (creatorColor !== 'w' && creatorColor !== 'b') {
     creatorColor = crypto.randomInt(2) === 0 ? 'w' : 'b';
@@ -125,9 +126,10 @@ function createRoom(rooms, options = {}) {
 
   const room = {
     code,
+    customRules,
     createdAt: now,
     lastActivity: now,
-    chess: new Chess(),
+    chess: new Chess(undefined, { customRules }),
     timeControl,
     players: {
       w: null,
@@ -190,6 +192,7 @@ function buildRoomState(room, now = Date.now()) {
   return {
     type: 'state',
     roomCode: room.code,
+    customRules: room.customRules,
     status: room.status,
     result: room.result,
     gameNumber: room.gameNumber,
@@ -540,6 +543,7 @@ function createApp() {
 
       if (status.over) {
         const reasonTexts = {
+          'queen-captured': `Král vzal královnu! Vyhrává ${status.winner === 'w' ? 'bílý' : 'černý'}.`,
           checkmate: `Šachmat! Vyhrává ${status.winner === 'w' ? 'bílý' : 'černý'}.`,
           stalemate: 'Pat! Partie končí remízou.',
           insufficient: 'Remíza pro nedostatek materiálu.',
@@ -669,6 +673,7 @@ function createApp() {
           name: body.name,
           color: body.color,
           timeControl: body.timeControl,
+          customRules: body.customRules,
         });
         return sendJson(res, 201, {
           roomCode: room.code,

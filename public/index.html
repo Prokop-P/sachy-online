@@ -62,6 +62,18 @@
               </div>
             </div>
 
+            <label class="rules-box">
+              <input id="customRulesToggle" type="checkbox" checked />
+              <div>
+                <strong>Speciální pravidla (zapnuto)</strong>
+                <ul class="rules-list">
+                  <li>Když může královna vzít pěšáka, <strong>musí ho vzít</strong>.</li>
+                  <li>Královnu může vzít <strong>pouze král</strong>.</li>
+                  <li>Vyhraje ten, kdo vezme soupeřovu <strong>královnu</strong>.</li>
+                </ul>
+              </div>
+            </label>
+
             <button type="submit" class="btn btn-primary btn-lg" id="btnCreate">
               Vytvořit hru a získat odkaz
             </button>
@@ -157,6 +169,7 @@
             </div>
           </div>
           <div class="turn-banner" id="turnBanner">Na tahu je bílý</div>
+          <div class="rules-pill hidden" id="activeRulesPill">⚡ Speciální pravidla: Dáma musí brát pěšáka • Dámu bere jen král • Sebrání dámy = výhra</div>
           <div class="spectator-info hidden" id="spectatorInfo"></div>
         </div>
 
