@@ -1,6 +1,10 @@
 # Šachy Online ♟
 
-Webová aplikace pro hraní šachů online s kamarádem v reálném čase — kompletně v češtině a **bez externích závislostí** (běží na čistém Node.js).
+Otevři rovnou v prohlížeči — **žádná registrace, žádná hesla, žádné maily**:
+
+👉 **https://prokop-p.github.io/sachy-online/**
+
+Stačí zadat přezdívku, kliknout na **Vytvořit hru**, poslat kamarádovi odkaz a hrajete!
 
 ## Funkce
 - **Online místnosti** — vytvoř hru, pošli kamarádovi odkaz (`?room=KÓD`) nebo 6místný kód

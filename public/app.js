@@ -4,8 +4,22 @@
   const { Chess, sqToAlgebraic } = window.ChessEngine;
   const { getPieceSvg } = window.ChessPieces;
   const Sound = window.ChessSound;
+  const P2P = window.ChessP2P;
 
   const $ = (id) => document.getElementById(id);
+
+  function isStaticHost() {
+    return (
+      window.location.hostname.endsWith('.github.io') ||
+      window.location.hostname.endsWith('.pages.dev') ||
+      window.location.hostname.endsWith('.netlify.app') ||
+      window.location.protocol === 'file:'
+    );
+  }
+
+  function cleanBasePath() {
+    return window.location.pathname.replace(/index\.html$/, '') || '/';
+  }
 
   // Elements
   const lobbyView = $('lobbyView');
@@ -40,6 +54,10 @@
   const resultTitle = $('resultTitle');
   const resultSubtitle = $('resultSubtitle');
   const btnModalRematch = $('btnModalRematch');
+  const inviteJoinModal = $('inviteJoinModal');
+  const inviteModalCode = $('inviteModalCode');
+  const inviteJoinForm = $('inviteJoinForm');
+  const inviteJoinName = $('inviteJoinName');
 
   // App state
   const state = {
@@ -57,6 +75,8 @@
     pendingPromo: null, // { from, to, color }
     lastModalKey: null,
     ws: null,
+    p2p: null,
+    transport: isStaticHost() ? 'p2p' : 'auto', // 'ws' | 'p2p' | 'auto'
     reconnectTimer: null,
     reconnectAttempts: 0,
     manualClose: false,
@@ -123,7 +143,7 @@
   }
 
   function inviteUrl() {
-    return `${window.location.origin}/?room=${state.roomCode}`;
+    return `${window.location.origin}${cleanBasePath()}?room=${state.roomCode}`;
   }
 
   async function copyText(text, successMsg) {
@@ -189,10 +209,11 @@
     stopClockLoop();
     promoModal.classList.add('hidden');
     gameOverModal.classList.add('hidden');
+    inviteJoinModal.classList.add('hidden');
     lobbyView.classList.remove('hidden');
     gameView.classList.add('hidden');
     if (window.location.search) {
-      window.history.replaceState({}, '', '/');
+      window.history.replaceState({}, '', cleanBasePath());
     }
   }
 
@@ -212,11 +233,13 @@
       try { state.ws.close(); } catch {}
       state.ws = null;
     }
+    if (state.p2p) {
+      try { state.p2p.close(); } catch {}
+      state.p2p = null;
+    }
   }
 
-  function connectToRoom(code, name) {
-    closeSocket();
-    state.manualClose = false;
+  function enterOnlineView(code, name) {
     state.mode = 'online';
     state.roomCode = code.toUpperCase();
     state.playerName = name || loadName() || '';
@@ -224,7 +247,7 @@
     state.lastModalKey = null;
     saveName(state.playerName);
 
-    window.history.replaceState({}, '', `/?room=${state.roomCode}`);
+    window.history.replaceState({}, '', `${cleanBasePath()}?room=${state.roomCode}`);
     showGameView();
 
     modeBadge.textContent = 'ONLINE';
@@ -234,8 +257,78 @@
     onlineControls.classList.remove('hidden');
     localControls.classList.add('hidden');
     chatCard.classList.remove('hidden');
+  }
 
-    openSocket();
+  async function detectTransport() {
+    if (state.transport === 'p2p' || state.transport === 'ws') return state.transport;
+    try {
+      const res = await fetch('./api/health', { cache: 'no-store' });
+      const ct = res.headers.get('content-type') || '';
+      if (res.ok && ct.includes('application/json')) {
+        state.transport = 'ws';
+        return 'ws';
+      }
+    } catch {}
+    state.transport = 'p2p';
+    return 'p2p';
+  }
+
+  async function createOnlineRoom(name, colorPref, timeControlId) {
+    const transport = await detectTransport();
+    if (transport === 'ws') {
+      const res = await fetch('./api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, color: colorPref, timeControl: timeControlId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Nepodařilo se vytvořit místnost.');
+      saveToken(data.roomCode, data.token);
+      saveName(name);
+      connectToRoom(data.roomCode, name);
+      return;
+    }
+
+    // P2P static host mode (no backend, no sign-up!)
+    closeSocket();
+    state.manualClose = false;
+    const session = P2P.createHostSession({
+      name,
+      colorPref,
+      timeControlId,
+      onMessage: handleServerMessage,
+      onStatus: () => {},
+    });
+    state.p2p = session;
+    if (session.token) saveToken(session.roomCode, session.token);
+    enterOnlineView(session.roomCode, name);
+    waitingBanner.classList.remove('hidden');
+  }
+
+  async function connectToRoom(code, name) {
+    closeSocket();
+    state.manualClose = false;
+    const cleanCode = code.toUpperCase();
+    enterOnlineView(cleanCode, name);
+
+    const transport = await detectTransport();
+    if (transport === 'ws') {
+      openSocket();
+      return;
+    }
+
+    turnBanner.textContent = 'Připojování k místnosti…';
+    state.p2p = P2P.createGuestSession({
+      roomCode: cleanCode,
+      name: state.playerName,
+      token: state.token,
+      onMessage: handleServerMessage,
+      onStatus: (st) => {
+        if (st === 'connecting') {
+          turnBanner.textContent = 'Připojování ke kamarádovi…';
+        }
+      },
+    });
   }
 
   function openSocket() {
@@ -278,6 +371,10 @@
   }
 
   function sendWs(obj) {
+    if (state.p2p) {
+      state.p2p.send(obj);
+      return;
+    }
     if (state.ws && state.ws.readyState === WebSocket.OPEN) {
       state.ws.send(JSON.stringify(obj));
     }
@@ -426,7 +523,7 @@
     state.clockAnchor = null;
     stopClockLoop();
 
-    window.history.replaceState({}, '', '/');
+    window.history.replaceState({}, '', cleanBasePath());
     showGameView();
 
     modeBadge.textContent = 'LOKÁLNÍ';
@@ -1043,20 +1140,7 @@
     const btnCreate = $('btnCreate');
     btnCreate.disabled = true;
     try {
-      const res = await fetch('/api/rooms', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          color: state.selectedColorPref,
-          timeControl: state.selectedTimePref,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Nepodařilo se vytvořit místnost.');
-      saveToken(data.roomCode, data.token);
-      saveName(name);
-      connectToRoom(data.roomCode, name);
+      await createOnlineRoom(name, state.selectedColorPref, state.selectedTimePref);
       toast('Místnost vytvořena! Pošli odkaz kamarádovi.', 'success');
     } catch (err) {
       toast(err.message || 'Chyba při vytváření hry.', 'error');
@@ -1073,16 +1157,33 @@
       toast('Zadej platný kód místnosti.', 'error');
       return;
     }
-    try {
-      const res = await fetch(`/api/rooms/${encodeURIComponent(code)}`);
-      if (!res.ok) {
-        toast('Místnost s tímto kódem nebyla nalezena.', 'error');
+    const transport = await detectTransport();
+    if (transport === 'ws') {
+      try {
+        const res = await fetch(`./api/rooms/${encodeURIComponent(code)}`);
+        if (!res.ok) {
+          toast('Místnost s tímto kódem nebyla nalezena.', 'error');
+          return;
+        }
+      } catch {
+        toast('Nepodařilo se ověřit místnost.', 'error');
         return;
       }
-      connectToRoom(code, name);
-    } catch {
-      toast('Nepodařilo se ověřit místnost.', 'error');
     }
+    connectToRoom(code, name);
+  });
+
+  inviteJoinForm.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const code = inviteModalCode.textContent.trim().toUpperCase();
+    const name = inviteJoinName.value.trim();
+    inviteJoinModal.classList.add('hidden');
+    connectToRoom(code, name);
+  });
+
+  $('btnInviteCancel').addEventListener('click', () => {
+    inviteJoinModal.classList.add('hidden');
+    window.history.replaceState({}, '', cleanBasePath());
   });
 
   $('btnLocalGame').addEventListener('click', startLocalGame);
@@ -1175,27 +1276,26 @@
     $('joinName').value = savedName;
   }
 
-  // Auto-join if ?room=CODE is in the URL
+  // Auto-open quick nickname dialog if ?room=CODE is in the URL
   const urlParams = new URLSearchParams(window.location.search);
   const urlRoom = urlParams.get('room');
   if (urlRoom && /^[A-Za-z0-9]{4,10}$/.test(urlRoom.trim())) {
     const code = urlRoom.trim().toUpperCase();
     $('joinCode').value = code;
-    // If we already have a seat token for this room (e.g. refresh), reconnect immediately
-    if (loadToken(code)) {
+    if (loadToken(code) && !isStaticHost()) {
       connectToRoom(code, savedName);
     } else {
-      // Check room exists and prompt or connect directly
-      fetch(`/api/rooms/${encodeURIComponent(code)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((info) => {
-          if (info) {
-            connectToRoom(code, savedName);
-          } else {
-            toast(`Místnost ${code} nebyla nalezena.`, 'error');
-          }
-        })
-        .catch(() => toast('Nepodařilo se spojit se serverem.', 'error'));
+      inviteModalCode.textContent = code;
+      inviteJoinName.value = savedName;
+      inviteJoinModal.classList.remove('hidden');
+      setTimeout(() => inviteJoinName.focus(), 50);
     }
   }
+
+  window.addEventListener('beforeunload', (ev) => {
+    if (state.mode === 'online' && state.p2p && state.roomState && state.roomState.status === 'playing') {
+      ev.preventDefault();
+      ev.returnValue = '';
+    }
+  });
 })();

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Šachy Online — Hraj s kamarádem</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body data-theme="wood">
   <header class="topbar">
@@ -28,7 +28,7 @@
       <div class="lobby-hero">
         <h1>Zahraj si šachy online s kamarádem</h1>
         <p class="subtitle">
-          Vytvoř místnost, pošli odkaz nebo kód kamarádovi a hrajte hned v prohlížeči — bez registrace.
+          Žádná hesla, žádné maily ani registrace — zadej přezdívku, pošli kamarádovi odkaz a hned hrajete.
         </p>
       </div>
 
@@ -228,12 +228,31 @@
     </div>
   </div>
 
+  <!-- Quick Join Modal (when opening an invite link ?room=CODE) -->
+  <div id="inviteJoinModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Pozvánka do hry">
+    <div class="modal-card modal-center">
+      <div class="result-icon">♟</div>
+      <h2>Kamarád tě zve na šachy!</h2>
+      <p>Kód místnosti: <strong id="inviteModalCode">------</strong></p>
+      <form id="inviteJoinForm" class="form-stack">
+        <label class="field" style="text-align:left">
+          <span>Tvá přezdívka</span>
+          <input id="inviteJoinName" type="text" maxlength="24" placeholder="Např. Petr" autocomplete="nickname" />
+        </label>
+        <button type="submit" class="btn btn-primary btn-lg">Hrát!</button>
+        <button type="button" id="btnInviteCancel" class="btn btn-ghost btn-sm">Zpět</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script src="/lib/chess.js"></script>
-  <script src="/pieces.js"></script>
-  <script src="/sound.js"></script>
-  <script src="/app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="./lib/chess.js"></script>
+  <script src="./pieces.js"></script>
+  <script src="./sound.js"></script>
+  <script src="./p2p.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
