@@ -100,7 +100,18 @@
 
           <div class="divider"><span>nebo</span></div>
 
-          <button type="button" id="btnLocalGame" class="btn btn-ghost btn-block">
+          <div class="bot-launch">
+            <div class="segmented" id="botLevelChoice" aria-label="Obtížnost bota">
+              <button type="button" data-level="easy" class="seg-btn">Lehký</button>
+              <button type="button" data-level="medium" class="seg-btn active">Střední</button>
+              <button type="button" data-level="hard" class="seg-btn">Těžký</button>
+            </div>
+            <button type="button" id="btnBotGame" class="btn btn-primary btn-block" style="margin-top:8px">
+              🤖 Hrát proti botovi
+            </button>
+          </div>
+
+          <button type="button" id="btnLocalGame" class="btn btn-ghost btn-block" style="margin-top:10px">
             ♟ Lokální hra (2 hráči u jednoho zařízení)
           </button>
         </article>
@@ -265,6 +276,7 @@
   <script src="./lib/chess.js"></script>
   <script src="./pieces.js"></script>
   <script src="./sound.js"></script>
+  <script src="./bot.js"></script>
   <script src="./p2p.js"></script>
   <script src="./app.js"></script>
 </body>

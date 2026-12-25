@@ -4,6 +4,7 @@
   const { Chess, sqToAlgebraic } = window.ChessEngine;
   const { getPieceSvg } = window.ChessPieces;
   const Sound = window.ChessSound;
+  const Bot = window.ChessBot;
   const P2P = window.ChessP2P;
 
   const $ = (id) => document.getElementById(id);
@@ -87,6 +88,9 @@
     clockAnchor: null, // { w, b, at, turn, running }
     selectedColorPref: 'random',
     selectedTimePref: 'unlimited',
+    botLevel: 'medium',
+    botTimer: null,
+    botThinking: false,
   };
 
   // Dragging state
@@ -204,6 +208,7 @@
   // --- Views ---
   function showLobby() {
     closeSocket();
+    cancelBotTimer();
     state.mode = 'lobby';
     state.roomCode = null;
     state.roomState = null;
@@ -514,9 +519,116 @@
     bottomClock.className = 'clock' + (bottomActive ? (clocks[bottomColor] < 15000 ? ' low' : ' running') : '');
   }
 
+  // --- Bot mode ---
+  function cancelBotTimer() {
+    if (state.botTimer) {
+      clearTimeout(state.botTimer);
+      state.botTimer = null;
+    }
+    state.botThinking = false;
+  }
+
+  function botLevelLabel(level) {
+    if (level === 'easy') return 'Lehký';
+    if (level === 'hard') return 'Těžký';
+    return 'Střední';
+  }
+
+  function startBotGame() {
+    closeSocket();
+    cancelBotTimer();
+    state.mode = 'bot';
+    state.roomCode = null;
+    state.role = 'player';
+    let color = state.selectedColorPref;
+    if (color !== 'w' && color !== 'b') {
+      color = Math.random() < 0.5 ? 'w' : 'b';
+    }
+    state.myColor = color;
+    state.playerName = $('createName').value.trim() || loadName() || 'Ty';
+    saveName(state.playerName);
+    state.flipped = color === 'b';
+    state.roomState = null;
+    state.selectedSq = null;
+    state.legalFromSelected = [];
+    state.lastModalKey = null;
+    state.customRules = customRulesToggle ? customRulesToggle.checked : true;
+    state.chess.reset(undefined, { customRules: state.customRules });
+    state.clockAnchor = null;
+    stopClockLoop();
+
+    window.history.replaceState({}, '', cleanBasePath());
+    showGameView();
+
+    modeBadge.textContent = 'BOT';
+    roomCodeBadge.textContent = botLevelLabel(state.botLevel);
+    btnShareSmall.classList.add('hidden');
+    waitingBanner.classList.add('hidden');
+    onlineControls.classList.add('hidden');
+    localControls.classList.remove('hidden');
+    chatCard.classList.add('hidden');
+    offerBanner.classList.add('hidden');
+    spectatorInfo.classList.add('hidden');
+    gameOverModal.classList.add('hidden');
+
+    renderAll();
+    maybeScheduleBotMove();
+  }
+
+  function maybeScheduleBotMove() {
+    if (state.mode !== 'bot') return;
+    if (state.chess.status().over) return;
+    const botColor = state.myColor === 'w' ? 'b' : 'w';
+    if (state.chess.turn() !== botColor) return;
+
+    cancelBotTimer();
+    state.botThinking = true;
+    renderStatus();
+
+    const delay = state.botLevel === 'hard' ? 280 : 380;
+    const fen = state.chess.fen();
+    const level = state.botLevel;
+    const customRules = state.customRules;
+
+    state.botTimer = setTimeout(() => {
+      state.botTimer = null;
+      if (state.mode !== 'bot' || state.chess.status().over) {
+        state.botThinking = false;
+        return;
+      }
+      const move = Bot.chooseMove(fen, { level, customRules });
+      state.botThinking = false;
+      if (!move) {
+        renderAll();
+        return;
+      }
+      const moved = state.chess.move(move);
+      if (moved) {
+        playSoundForLocalMove(moved);
+      }
+      renderAll();
+    }, delay);
+  }
+
+  function playSoundForLocalMove(moved) {
+    const st = state.chess.status();
+    if (st.over) {
+      if (!st.winner) Sound.play('draw');
+      else if (state.mode === 'bot') Sound.play(st.winner === state.myColor ? 'win' : 'loss');
+      else Sound.play('win');
+      return;
+    }
+    if (state.chess.inCheck()) Sound.play('check');
+    else if (moved.flags === 'castle-k' || moved.flags === 'castle-q') Sound.play('castle');
+    else if (moved.promotion) Sound.play('promote');
+    else if (moved.captured) Sound.play('capture');
+    else Sound.play('move');
+  }
+
   // --- Local mode ---
   function startLocalGame() {
     closeSocket();
+    cancelBotTimer();
     state.mode = 'local';
     state.roomCode = null;
     state.role = 'player';
@@ -553,6 +665,9 @@
     if (state.mode === 'local') {
       return !state.chess.status().over;
     }
+    if (state.mode === 'bot') {
+      return !state.botThinking && !state.chess.status().over && state.chess.turn() === state.myColor;
+    }
     if (state.mode === 'online' && state.roomState) {
       return (
         state.role === 'player' &&
@@ -587,19 +702,12 @@
     state.selectedSq = null;
     state.legalFromSelected = [];
 
-    if (state.mode === 'local') {
+    if (state.mode === 'local' || state.mode === 'bot') {
       const moved = state.chess.move({ from, to, promotion });
       if (!moved) return;
-      const st = state.chess.status();
-      if (state.chess.inCheck()) Sound.play('check');
-      else if (moved.flags === 'castle-k' || moved.flags === 'castle-q') Sound.play('castle');
-      else if (moved.promotion) Sound.play('promote');
-      else if (moved.captured) Sound.play('capture');
-      else Sound.play('move');
-      if (st.over) {
-        Sound.play(st.winner ? 'win' : 'draw');
-      }
+      playSoundForLocalMove(moved);
       renderAll();
+      if (state.mode === 'bot') maybeScheduleBotMove();
       return;
     }
 
@@ -770,7 +878,7 @@
       waitingBanner.classList.toggle('hidden', state.roomState.status !== 'waiting');
       renderOfferBanner();
       maybeShowGameOverModal();
-    } else if (state.mode === 'local') {
+    } else if (state.mode === 'local' || state.mode === 'bot') {
       maybeShowLocalGameOverModal();
     }
     updateClockDisplays();
@@ -790,7 +898,7 @@
     }
 
     const forcedMoves = (state.customRules && !state.chess.status().over &&
-      (state.mode === 'local' || (state.roomState && state.roomState.status === 'playing')))
+      (state.mode === 'local' || state.mode === 'bot' || (state.roomState && state.roomState.status === 'playing')))
       ? state.chess.forcedQueenCaptures()
       : [];
     const forcedOrigins = new Set(forcedMoves.map((m) => m.fromSq));
@@ -889,10 +997,16 @@
     renderCaptured($('topCaptured'), colorCap(topColor), colorAdv(topColor));
     renderCaptured($('bottomCaptured'), colorCap(bottomColor), colorAdv(bottomColor));
 
-    if (state.mode === 'local') {
+    if (state.mode === 'local' || state.mode === 'bot') {
       const over = state.chess.status().over;
-      $('topName').textContent = topColor === 'w' ? 'Bílý hráč' : 'Černý hráč';
-      $('bottomName').textContent = bottomColor === 'w' ? 'Bílý hráč' : 'Černý hráč';
+      if (state.mode === 'bot') {
+        const botName = `🤖 Bot (${botLevelLabel(state.botLevel)})`;
+        $('topName').textContent = topColor === state.myColor ? `${state.playerName} (ty)` : botName;
+        $('bottomName').textContent = bottomColor === state.myColor ? `${state.playerName} (ty)` : botName;
+      } else {
+        $('topName').textContent = topColor === 'w' ? 'Bílý hráč' : 'Černý hráč';
+        $('bottomName').textContent = bottomColor === 'w' ? 'Bílý hráč' : 'Černý hráč';
+      }
       $('topDot').className = 'status-dot online';
       $('bottomDot').className = 'status-dot online';
       $('topPlayerBar').classList.toggle('active-turn', !over && turn === topColor);
@@ -921,7 +1035,7 @@
     turnBanner.className = 'turn-banner';
     activeRulesPill.classList.toggle('hidden', !state.customRules);
 
-    if (state.mode === 'local') {
+    if (state.mode === 'local' || state.mode === 'bot') {
       const st = state.chess.status();
       if (st.over) {
         turnBanner.classList.add('game-over');
@@ -930,17 +1044,22 @@
         } else {
           turnBanner.textContent = reasonLabel(st.reason);
         }
+      } else if (state.mode === 'bot' && state.botThinking) {
+        turnBanner.textContent = '🤖 Bot přemýšlí…';
       } else {
         const turnText = state.chess.turn() === 'w' ? 'bílý' : 'černý';
+        const isMine = state.mode === 'bot' && state.chess.turn() === state.myColor;
         const forced = state.chess.forcedQueenCaptures();
         if (forced.length > 0) {
           turnBanner.classList.add('forced-move');
-          turnBanner.textContent = `⚠ Povinný tah (${turnText}): Dáma musí vzít pěšáka!`;
+          turnBanner.textContent = isMine
+            ? '⚠ Povinný tah: Dáma musí vzít pěšáka!'
+            : `⚠ Povinný tah (${turnText}): Dáma musí vzít pěšáka!`;
         } else if (state.chess.inCheck()) {
           turnBanner.classList.add('in-check');
-          turnBanner.textContent = `Šach! Na tahu je ${turnText}`;
+          turnBanner.textContent = isMine ? 'Šach! Jsi na tahu' : `Šach! Na tahu je ${turnText}`;
         } else {
-          turnBanner.textContent = `Na tahu je ${turnText}`;
+          turnBanner.textContent = isMine ? 'Jsi na tahu!' : `Na tahu je ${turnText}`;
         }
       }
       return;
@@ -1122,6 +1241,10 @@
     if (!st.winner) {
       resultIcon.textContent = '🤝';
       resultTitle.textContent = 'Remíza!';
+    } else if (state.mode === 'bot') {
+      const won = st.winner === state.myColor;
+      resultIcon.textContent = won ? '🏆' : '🤖';
+      resultTitle.textContent = won ? 'Porazil jsi bota!' : 'Bot vyhrál!';
     } else {
       resultIcon.textContent = '🏆';
       resultTitle.textContent = `Vyhrává ${st.winner === 'w' ? 'bílý' : 'černý'}!`;
@@ -1215,6 +1338,15 @@
     window.history.replaceState({}, '', cleanBasePath());
   });
 
+  document.querySelectorAll('#botLevelChoice .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#botLevelChoice .seg-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.botLevel = btn.dataset.level;
+    });
+  });
+
+  $('btnBotGame').addEventListener('click', startBotGame);
   $('btnLocalGame').addEventListener('click', startLocalGame);
 
   $('btnCopyInvite').addEventListener('click', () => copyText(inviteUrl(), 'Odkaz zkopírován do schránky!'));
@@ -1255,6 +1387,8 @@
     gameOverModal.classList.add('hidden');
     if (state.mode === 'local') {
       startLocalGame();
+    } else if (state.mode === 'bot') {
+      startBotGame();
     } else {
       sendWs({ type: 'rematch_offer' });
       toast('Nabídka odvety odeslána.', 'info');
@@ -1274,7 +1408,19 @@
   });
 
   $('btnLocalUndo').addEventListener('click', () => {
-    state.chess.undo();
+    cancelBotTimer();
+    if (state.mode === 'bot') {
+      // Undo back to player's turn
+      const botColor = state.myColor === 'w' ? 'b' : 'w';
+      if (state.chess.turn() === state.myColor && state.chess.history.length >= 2) {
+        state.chess.undo();
+        state.chess.undo();
+      } else if (state.chess.turn() === botColor && state.chess.history.length >= 1) {
+        state.chess.undo();
+      }
+    } else {
+      state.chess.undo();
+    }
     state.selectedSq = null;
     state.legalFromSelected = [];
     state.lastModalKey = null;
@@ -1282,7 +1428,10 @@
     renderAll();
   });
 
-  $('btnLocalReset').addEventListener('click', startLocalGame);
+  $('btnLocalReset').addEventListener('click', () => {
+    if (state.mode === 'bot') startBotGame();
+    else startLocalGame();
+  });
 
   chatForm.addEventListener('submit', (ev) => {
     ev.preventDefault();
